@@ -112,154 +112,283 @@ def slugify(text):
     return re.sub(r"[-\s]+", "-", s)
 
 
-def markdown_to_html(md_text):
-    """Converts standard Markdown into semantic HTML."""
-    # Normalize line endings
-    md_text = md_text.replace("\r\n", "\n").replace("\r", "\n")
+_INLINE_PH = "\x00{}\x00"
 
-    code_blocks = []
+
+def _inline(text, footnotes=None):
+    """Inline Markdown: code, images, links, autolinks, emphasis, strike, footnote refs, hard breaks."""
+    held = []
+
+    def hold(fragment):
+        held.append(fragment)
+        return _INLINE_PH.format(len(held) - 1)
+
+    text = re.sub(r"(`+)(.+?)\1", lambda m: hold(f"<code>{html.escape(m.group(2).strip())}</code>"), text)
+    text = re.sub(r"\\([\\`*_{}\[\]()#+\-.!|~<>])", lambda m: hold(html.escape(m.group(1))), text)
+
+    def link_attrs(url):
+        return ' target="_blank" rel="noopener noreferrer"' if url.startswith(("http://", "https://")) else ""
+
+    def split_title(target):
+        m = re.match(r'^(\S+)\s+"([^"]*)"$', target.strip())
+        return (m.group(1), f' title="{html.escape(m.group(2))}"') if m else (target.strip(), "")
+
+    def img(alt, target):
+        src, title = split_title(target)
+        return f'<img src="{src}" alt="{html.escape(alt)}"{title} loading="lazy">'
+
+    text = re.sub(r"\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)",
+                  lambda m: hold(f'<a href="{m.group(3)}"{link_attrs(m.group(3))}>{img(m.group(1), m.group(2))}</a>'), text)
+    text = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", lambda m: hold(img(m.group(1), m.group(2))), text)
+
+    if footnotes is not None:
+        def fn_ref(m):
+            key = m.group(1)
+            if key not in footnotes["defs"]:
+                return m.group(0)
+            if key not in footnotes["order"]:
+                footnotes["order"].append(key)
+            n = footnotes["order"].index(key) + 1
+            return hold(f'<sup class="fn-ref" id="fnref-{slugify(key)}"><a href="#fn-{slugify(key)}">{n}</a></sup>')
+        text = re.sub(r"\[\^([^\]]+)\]", fn_ref, text)
+
+    def link(m):
+        url, title = split_title(m.group(2))
+        return hold(f'<a href="{url}"{title}{link_attrs(url)}>') + m.group(1) + hold("</a>")
+
+    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, text)
+    text = re.sub(r"<(https?://[^\s>]+)>", lambda m: hold(f'<a href="{m.group(1)}"{link_attrs(m.group(1))}>{m.group(1)}</a>'), text)
+    text = re.sub(r"(?<![(\[<\"'=\w/])(https?://[^\s<]*[^\s<.,;:!?)\]'\"])",
+                  lambda m: hold(f'<a href="{m.group(1)}"{link_attrs(m.group(1))}>{m.group(1)}</a>'), text)
+
+    text = re.sub(r"\*\*\*(.+?)\*\*\*", r"<strong><em>\1</em></strong>", text)
+    text = re.sub(r"\*\*(.+?)\*\*|(?<!\w)__(.+?)__(?!\w)", lambda m: f"<strong>{m.group(1) or m.group(2)}</strong>", text)
+    text = re.sub(r"(?<![*\w])\*(?![\s*])(.+?)(?<!\s)\*(?!\*)|(?<!\w)_(?![\s_])(.+?)(?<!\s)_(?!\w)",
+                  lambda m: f"<em>{m.group(1) or m.group(2)}</em>", text)
+    text = re.sub(r"~~(.+?)~~", r"<del>\1</del>", text)
+    text = re.sub(r"==(.+?)==", r"<mark>\1</mark>", text)
+    text = re.sub(r"( {2,}|\\)\n", "<br>\n", text)
+
+    while "\x00" in text:
+        text = re.sub(r"\x00(\d+)\x00", lambda m: held[int(m.group(1))], text)
+    return text
+
+
+_HR = re.compile(r"^ {0,3}([-*_])( *\1){2,} *$")
+_HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
+_LIST = re.compile(r"^( *)([-*+]|\d{1,9}[.)])( +|$)(.*)$")
+_TABLE_SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
+_HTML_BLOCK = re.compile(r"^ {0,3}<(/?)(address|article|aside|blockquote|details|summary|div|dl|dt|dd|figure|figcaption|footer|header|hr|iframe|nav|ol|ul|li|p|pre|section|table|thead|tbody|tr|td|th|video|audio|picture|source|!--)", re.I)
+
+
+def _cells(row):
+    row = row.strip()
+    if row.startswith("|"):
+        row = row[1:]
+    if row.endswith("|") and not row.endswith("\\|"):
+        row = row[:-1]
+    return [c.strip() for c in re.split(r"(?<!\\)\|", row)]
+
+
+def _blocks(lines, ctx):
+    out = []
+    i = 0
+    n = len(lines)
+
+    def starts_block(line, nxt):
+        return (not line.strip() or _HEADING.match(line) or _HR.match(line) or line.lstrip().startswith((">", "\x01"))
+                or _LIST.match(line) or _HTML_BLOCK.match(line)
+                or ("|" in line and nxt is not None and _TABLE_SEP.match(nxt) and "-" in nxt))
+
+    while i < n:
+        line = lines[i]
+        stripped = line.strip()
+        nxt = lines[i + 1] if i + 1 < n else None
+
+        if not stripped:
+            i += 1
+            continue
+
+        if stripped.startswith("\x01"):
+            out.append(ctx["code"][int(stripped.strip("\x01"))])
+            i += 1
+            continue
+
+        m = _HEADING.match(line)
+        if m:
+            level = min(len(m.group(1)) + 1, 6)  # the article title is the page's only h1
+            content = m.group(2)
+            plain = re.sub(r"<[^>]+>", "", _inline(content))
+            base = slugify(html.unescape(plain)) or "section"
+            slug, k = base, 2
+            while slug in ctx["ids"]:
+                slug, k = f"{base}-{k}", k + 1
+            ctx["ids"].add(slug)
+            out.append(f'<h{level} id="{slug}">{_inline(content, ctx["fn"])}</h{level}>')
+            i += 1
+            continue
+
+        if _HR.match(line):
+            out.append("<hr>")
+            i += 1
+            continue
+
+        if stripped.startswith(">"):
+            quoted = []
+            while i < n and lines[i].strip() and (lines[i].lstrip().startswith(">") or quoted):
+                l = lines[i].lstrip()
+                if l.startswith(">"):
+                    l = l[2:] if l.startswith("> ") else l[1:]
+                elif starts_block(lines[i], None):
+                    break
+                quoted.append(l)
+                i += 1
+            inner = _blocks(quoted, ctx)
+            alert = re.match(r"^<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:<br>)?\s*", inner)
+            if alert:
+                kind = alert.group(1).lower()
+                inner = f'<p class="callout-title">{kind.title()}</p><p>' + inner[alert.end():]
+                inner = inner.replace("<p></p>", "")
+                out.append(f'<blockquote class="callout callout--{kind}">{inner}</blockquote>')
+            else:
+                out.append(f"<blockquote>{inner}</blockquote>")
+            continue
+
+        if "|" in line and nxt is not None and _TABLE_SEP.match(nxt) and "-" in nxt:
+            head = _cells(line)
+            aligns = []
+            for c in _cells(nxt):
+                aligns.append("center" if c.startswith(":") and c.endswith(":") else "right" if c.endswith(":") else "left" if c.startswith(":") else "")
+            def cell(tag, text, j):
+                a = aligns[j] if j < len(aligns) else ""
+                style = f' style="text-align:{a}"' if a else ""
+                return f"<{tag}{style}>{_inline(text.replace(chr(92) + '|', '|'), ctx['fn'])}</{tag}>"
+            rows = [f"<thead><tr>{''.join(cell('th', c, j) for j, c in enumerate(head))}</tr></thead>"]
+            i += 2
+            body = []
+            while i < n and lines[i].strip() and "|" in lines[i]:
+                cs = _cells(lines[i])
+                cs += [""] * (len(head) - len(cs))
+                body.append(f"<tr>{''.join(cell('td', c, j) for j, c in enumerate(cs[:len(head)]))}</tr>")
+                i += 1
+            if body:
+                rows.append(f"<tbody>{''.join(body)}</tbody>")
+            out.append(f'<div class="table-wrap"><table>{"".join(rows)}</table></div>')
+            continue
+
+        m = _LIST.match(line)
+        if m:
+            ordered = m.group(2)[-1] in ".)"
+            first = m.group(2)[:-1] if ordered else None
+            base_indent = len(m.group(1))
+            items = []
+            loose = False
+            while i < n:
+                m = _LIST.match(lines[i])
+                if not m or len(m.group(1)) != base_indent or (m.group(2)[-1] in ".)") != ordered:
+                    break
+                content_indent = len(m.group(1)) + len(m.group(2)) + max(1, len(m.group(3)))
+                item = [m.group(4)]
+                i += 1
+                while i < n:
+                    l = lines[i]
+                    if not l.strip():
+                        j = i
+                        while j < n and not lines[j].strip():
+                            j += 1
+                        if j < n and len(lines[j]) - len(lines[j].lstrip()) >= content_indent:
+                            item.extend([""] * (j - i))
+                            i = j
+                            continue
+                        if j < n and _LIST.match(lines[j]) and len(_LIST.match(lines[j]).group(1)) == base_indent:
+                            loose = True
+                        i = j
+                        break
+                    indent = len(l) - len(l.lstrip())
+                    if indent >= content_indent:
+                        item.append(l[content_indent:])
+                    elif _LIST.match(l) or starts_block(l, None):
+                        break
+                    else:
+                        item.append(l.strip())  # lazy continuation
+                    i += 1
+                items.append(item)
+            html_items = []
+            for item in items:
+                task = re.match(r"^\[([ xX])\]\s+", item[0])
+                if task:
+                    item[0] = item[0][task.end():]
+                inner = _blocks(item, ctx)
+                if not loose and "\n\n" not in "\n".join(item).strip():
+                    inner = re.sub(r"^<p>(.*?)</p>", r"\1", inner, count=1, flags=re.S)
+                if task:
+                    checked = " checked" if task.group(1) in "xX" else ""
+                    html_items.append(f'<li class="task"><input type="checkbox" disabled{checked}> {inner}</li>')
+                else:
+                    html_items.append(f"<li>{inner}</li>")
+            tag = "ol" if ordered else "ul"
+            start = f' start="{int(first)}"' if ordered and first and int(first) != 1 else ""
+            cls = ' class="tasks"' if any(h.startswith('<li class="task"') for h in html_items) else ""
+            out.append(f"<{tag}{start}{cls}>{''.join(html_items)}</{tag}>")
+            continue
+
+        if _HTML_BLOCK.match(line):
+            raw = []
+            while i < n and lines[i].strip():
+                raw.append(lines[i])
+                i += 1
+            out.append("\n".join(raw))
+            continue
+
+        para = [line.strip() if not line.endswith("  ") else line.lstrip()]
+        i += 1
+        while i < n and not starts_block(lines[i], lines[i + 1] if i + 1 < n else None):
+            # setext headings
+            if re.match(r"^ {0,3}(=+|-+)\s*$", lines[i]) and len(para) == 1:
+                break
+            para.append(lines[i].lstrip())
+            i += 1
+        if i < n and len(para) == 1 and re.match(r"^ {0,3}(=+)\s*$", lines[i]):
+            lines[i] = "# " + para[0]
+            continue
+        out.append(f"<p>{_inline(chr(10).join(para).strip(' '), ctx['fn'])}</p>")
+
+    return "\n".join(out)
+
+
+def markdown_to_html(md_text):
+    """Converts Markdown (CommonMark core + GFM tables, task lists, strikethrough, footnotes, alerts) to HTML."""
+    md_text = md_text.replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ")
+    ctx = {"code": [], "ids": set(), "fn": {"defs": {}, "order": []}}
 
     def save_code_block(match):
-        lang = match.group(1).strip()
-        code_content = match.group(2)
-        escaped_code = html.escape(code_content)
-        cls = f' class="language-{lang}"' if lang else ""
-        idx = len(code_blocks)
-        code_blocks.append(f"<pre><code{cls}>{escaped_code}</code></pre>")
-        return f"\n__CODE_BLOCK_{idx}__\n"
+        indent = len(match.group(1))
+        lang = match.group(3).strip().split()[0] if match.group(3).strip() else ""
+        body = "\n".join(l[indent:] if l[:indent].strip() == "" else l.lstrip() for l in match.group(4).split("\n"))
+        cls = f' class="language-{html.escape(lang)}"' if lang else ""
+        label = f'<span class="code-lang">{html.escape(lang)}</span>' if lang else ""
+        ctx["code"].append(f'<div class="code-block">{label}<pre><code{cls}>{html.escape(body)}</code></pre></div>')
+        return f"{match.group(1)}\x01{len(ctx['code']) - 1}\x01"
 
-    # 1. Preserve fenced code blocks (handling trailing spaces, tabs, and languages like c++, c#)
-    text = re.sub(r"```([a-zA-Z0-9_+\#-]*)[ \t]*\n(.*?)\n[ \t]*```", save_code_block, md_text, flags=re.DOTALL)
+    text = re.sub(r"^( *)(`{3,}|~{3,})([^\n`]*)\n(.*?)\n *\2[`~]* *$", save_code_block, md_text, flags=re.S | re.M)
 
-    # 2. Linked images: [![alt](src)](url)
-    text = re.sub(
-        r"\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)",
-        r'<a href="\3" target="_blank" rel="noopener noreferrer"><img src="\2" alt="\1" loading="lazy"></a>',
-        text
-    )
+    # Footnote definitions: [^id]: text (with indented continuation lines)
+    def save_fn(match):
+        ctx["fn"]["defs"][match.group(1)] = re.sub(r"\n {2,}", "\n", match.group(2)).strip()
+        return ""
+    text = re.sub(r"^\[\^([^\]]+)\]:[ \t]*(.*(?:\n {2,}.*)*)", save_fn, text, flags=re.M)
 
-    # 3. Images: ![alt](src)
-    text = re.sub(
-        r"!\[([^\]]*)\]\(([^)]+)\)",
-        r'<figure><img src="\2" alt="\1" loading="lazy"><figcaption>\1</figcaption></figure>',
-        text
-    )
+    result = _blocks(text.split("\n"), ctx)
 
-    # 4. Links: [text](url)
-    def format_link(match):
-        label = match.group(1)
-        url = match.group(2)
-        if url.startswith("http://") or url.startswith("https://"):
-            return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{label}</a>'
-        return f'<a href="{url}">{label}</a>'
-
-    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", format_link, text)
-
-    # 5. Inline code, bold, italics
-    text = re.sub(r"`([^`]+)`", lambda m: f"<code>{html.escape(m.group(1))}</code>", text)
-    text = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", text)
-    text = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", text)
-
-    # 6. Process line-by-line / block-by-block with paragraph accumulation
-    lines = text.split("\n")
-    output_lines = []
-    in_ul = False
-    in_ol = False
-    in_blockquote = False
-    para_buf = []
-
-    def flush_para():
-        if para_buf:
-            joined = " ".join(para_buf).strip()
-            if joined:
-                output_lines.append(f"<p>{joined}</p>")
-            para_buf.clear()
-
-    for line in lines:
-        stripped = line.strip()
-
-        # Check blockquote
-        if stripped.startswith("> "):
-            flush_para()
-            if not in_blockquote:
-                output_lines.append("<blockquote>")
-                in_blockquote = True
-            output_lines.append(f"<p>{stripped[2:].strip()}</p>")
-            continue
-        elif in_blockquote:
-            output_lines.append("</blockquote>")
-            in_blockquote = False
-
-        # Check unordered list
-        if stripped.startswith("- ") or stripped.startswith("* "):
-            flush_para()
-            if not in_ul:
-                output_lines.append("<ul>")
-                in_ul = True
-            item_text = stripped[2:].strip()
-            output_lines.append(f"<li>{item_text}</li>")
-            continue
-        elif in_ul:
-            output_lines.append("</ul>")
-            in_ul = False
-
-        # Check ordered list
-        ol_match = re.match(r"^\d+\.\s+(.*)$", stripped)
-        if ol_match:
-            flush_para()
-            if not in_ol:
-                output_lines.append("<ol>")
-                in_ol = True
-            output_lines.append(f"<li>{ol_match.group(1).strip()}</li>")
-            continue
-        elif in_ol:
-            output_lines.append("</ol>")
-            in_ol = False
-
-        # Headings (escaped content)
-        if stripped.startswith("#### "):
-            flush_para()
-            h_text = stripped[5:].strip()
-            output_lines.append(f'<h5 id="{slugify(h_text)}">{html.escape(h_text)}</h5>')
-        elif stripped.startswith("### "):
-            flush_para()
-            h_text = stripped[4:].strip()
-            output_lines.append(f'<h4 id="{slugify(h_text)}">{html.escape(h_text)}</h4>')
-        elif stripped.startswith("## "):
-            flush_para()
-            h_text = stripped[3:].strip()
-            output_lines.append(f'<h3 id="{slugify(h_text)}">{html.escape(h_text)}</h3>')
-        elif stripped.startswith("# "):
-            flush_para()
-            h_text = stripped[2:].strip()
-            output_lines.append(f'<h2 id="{slugify(h_text)}">{html.escape(h_text)}</h2>')
-        elif stripped.startswith("__CODE_BLOCK_"):
-            flush_para()
-            output_lines.append(stripped)
-        elif stripped == "":
-            flush_para()
-            output_lines.append("")
-        else:
-            para_buf.append(stripped)
-
-    flush_para()
-    if in_ul:
-        output_lines.append("</ul>")
-    if in_ol:
-        output_lines.append("</ol>")
-    if in_blockquote:
-        output_lines.append("</blockquote>")
-
-    result_html = "\n".join(output_lines)
-
-    # 7. Restore code blocks
-    for i, cb in enumerate(code_blocks):
-        result_html = result_html.replace(f"<p>__CODE_BLOCK_{i}__</p>", cb)
-        result_html = result_html.replace(f"__CODE_BLOCK_{i}__", cb)
-
-    # Clean empty paragraphs
-    result_html = re.sub(r"<p>\s*</p>", "", result_html)
-    return result_html
+    if ctx["fn"]["order"]:
+        items = []
+        for key in ctx["fn"]["order"]:
+            body = _blocks(ctx["fn"]["defs"][key].split("\n"), ctx)
+            back = f' <a class="fn-back" href="#fnref-{slugify(key)}" aria-label="Back to text">↩</a>'
+            body = re.sub(r"</p>$", back + "</p>", body) if body.endswith("</p>") else body + back
+            items.append(f'<li id="fn-{slugify(key)}">{body}</li>')
+        result += f'\n<section class="footnotes" aria-label="Footnotes"><hr><ol>{"".join(items)}</ol></section>'
+    return result
 
 
 def build_posts():
