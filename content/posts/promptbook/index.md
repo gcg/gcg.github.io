@@ -1,31 +1,47 @@
 ---
-title: "New Side Project: A notebook you can share with your agents: Promptbook"
+title: "Promptbook: Shared agentic prompt and plan database & TUI"
 date: 2026-12-02T08:36:00+02:00
 draft: false
 tags: ["promptbook", "cli", "tui", "agents", "markdown", "side-project"]
 topics: ["Development"]
 ---
 
-If you work across a bunch of repos and bounce between different coding agents (`claude`, `codex`, `gemini`, `agy`, `cursor`, `opencode`, and whatever shows up next month), you probably have the same problem I kept running into: prompts, half-finished ideas, and follow-up TODOs end up buried in chat histories or scattered across random scratch files.
+I use both Claude Code and Antigravity actively, in some capacity, in almost all of my projects.
 
-So I built [Promptbook](https://gcg.me/promptbook) ([source on GitHub](https://github.com/gcg/promptbook)) — a local, Markdown-first prompt notebook and todo CLI/TUI that lives right inside your workspace in `.promptbook/`.
+I have a personal Google One plan which comes with a very generous coding budget, a Vertex AI pay-as-you-go setup for sensitive codebases I don't want anyone to train on, and a Claude Team subscription at work, since most of my coworkers like Claude as well.
 
-### Why a shared notebook?
+I am still actively involved in coding, reviewing and planning, so for each project (repo) I have a tmux window with a bunch of panes open running vim, claude, agy, lazygit, tests, docker, etc.
 
-I wanted something dead simple that works equally well for me in a terminal and for any agent I point at a repo:
+Since I am using at least claude and agy in almost all of my repos, whatever stack or flow I have should be agent and harness agnostic. And even though my coding contributions are getting smaller by the minute, I am still acting as the third agent, contributing slowly, so whatever flow I use should involve me as well :)
 
-- **Plain Markdown in `.promptbook/`**: No database, no cloud account, no lock-in. Just files next to your code.
-- **CLI + TUI**: Browse and manage prompts interactively in the terminal, or script everything with `--json` (usually aliased as `pb`).
-- **Agent-aware**: Assign a prompt to a specific agent with `--agent`, or leave it unassigned so whichever agent you open next can pick it up.
-- **Priorities, due times, and history**: Tag tasks with `--priority` or `--due`, mark them done with `--actor` and `--note`, reopen them, or check the audit trail with `promptbook log`.
-- **Built-in agent skill**: Run `promptbook skill` to print or install the embedded skill so your agents know how to check open prompts, record follow-ups, and close tasks when they finish.
+I use [superpowers](https://github.com/obra/superpowers/blob/main/skills/writing-plans/SKILL.md) heavily, even for small bugfixes, so even during the idea phase we can have at least 2-3 passes on the plan.
 
-```sh
-promptbook init
-promptbook add --title "Refactor webhook retries" --body "Add exponential backoff" --priority=high
-promptbook --agent=claude
-```
+I like having local markdown files that hold all the context, so no matter which agent I run at what point, they can keep working. But I didn't like the fact that plans are their own thing. I use GitHub issues and I like them; I have worked like that for 20 years, agents can work with them no problem, so there's no need to change the flow.
 
-That's really it — a small tool that stays out of the way and gives you and your agents a shared place to leave notes for each other.
+I also didn't like manually managing tasks, and digging through folders trying to figure out which plans are running or pending.
 
-Check it out at [gcg.me/promptbook](https://gcg.me/promptbook) or grab the code on [GitHub](https://github.com/gcg/promptbook).
+That's why I built [`promptbook`](https://gcg.me/promptbook), for myself and for my agents.
+
+[![Promptbook TUI — Dark Mode](tui-dark.png)](tui-dark.png)
+
+If you have a similar old-fashioned style of working with agents and still want to be involved, it might be a good choice for you as well.
+
+It is a small TUI for you, plus some skills and a CLI for your agents. It uses standard markdown files as its database, which you can either ignore from git or track in git.
+
+[![Promptbook TUI — Implementation Plans](tui-plans-dark.png)](tui-plans-dark.png)
+
+You can set up issue tracking so the agent creates and closes issues based on the plan status.
+
+You can isolate tasks and plans per agent, or create plans and tasks for any agent to pick up.
+
+[![Promptbook TUI — In-App Markdown Editor](tui-editor-dark.png)](tui-editor-dark.png)
+
+It also fits nicely in a narrow tmux split, and there's a light mode too.
+
+[![Promptbook TUI — Narrow tmux Split](tui-narrow-dark.png)](tui-narrow-dark.png)
+
+[![Promptbook TUI — Light Mode](tui-light.png)](tui-light.png)
+
+I am actively developing and using the project in my own workflows, so all additions are backwards compatible.
+
+Give it a try if you think it might improve your workflow as well: [gcg.me/promptbook](https://gcg.me/promptbook) or the source on [GitHub](https://github.com/gcg/promptbook).

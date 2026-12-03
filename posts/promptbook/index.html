@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>New Side Project: A notebook you can share with your agents: Promptbook — Guney Can Gokoglu (@gcg)</title>
-  <meta name="description" content="If you work across a bunch of repos and bounce between different coding agents (claude, codex, gemini, agy, cursor, opencode, and whatever shows up next month), you probably...">
+  <title>Promptbook: Shared agentic prompt and plan database &amp; TUI — Guney Can Gokoglu (@gcg)</title>
+  <meta name="description" content="I use both Claude Code and Antigravity actively, in some capacity, in almost all of my projects.">
 
   <!-- Favicons -->
   <link rel="icon" type="image/svg+xml" href="../../assets/favicons/favicon.svg">
@@ -35,8 +35,8 @@
     <div class="article-bar-inner">
       <a class="article-home" href="../../#scripture-pavilion">← gcg.me</a>
       <div class="article-bar-text">
-        <h1 class="article-title">New Side Project: A notebook you can share with your agents: Promptbook</h1>
-        <p class="article-meta"><time datetime="2026-12-02T08:36:00+02:00">December 2, 2026</time> · 2 min read</p>
+        <h1 class="article-title">Promptbook: Shared agentic prompt and plan database &amp; TUI</h1>
+        <p class="article-meta"><time datetime="2026-12-02T08:36:00+02:00">December 2, 2026</time> · 3 min read</p>
       </div>
       <button id="theme-toggle-btn" class="article-theme" type="button" aria-label="Switch between day and night">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
@@ -47,16 +47,26 @@
   <main id="content" class="article">
     <div class="article-tags"><span class="tag-pill">#promptbook</span><span class="tag-pill">#cli</span><span class="tag-pill">#tui</span><span class="tag-pill">#agents</span><span class="tag-pill">#markdown</span><span class="tag-pill">#side-project</span></div>
     <div class="md">
-      <p>If you work across a bunch of repos and bounce between different coding agents (<code>claude</code>, <code>codex</code>, <code>gemini</code>, <code>agy</code>, <code>cursor</code>, <code>opencode</code>, and whatever shows up next month), you probably have the same problem I kept running into: prompts, half-finished ideas, and follow-up TODOs end up buried in chat histories or scattered across random scratch files.</p>
-<p>So I built <a href="https://gcg.me/promptbook" target="_blank" rel="noopener noreferrer">Promptbook</a> (<a href="https://github.com/gcg/promptbook" target="_blank" rel="noopener noreferrer">source on GitHub</a>) — a local, Markdown-first prompt notebook and todo CLI/TUI that lives right inside your workspace in <code>.promptbook/</code>.</p>
-<h4 id="why-a-shared-notebook">Why a shared notebook?</h4>
-<p>I wanted something dead simple that works equally well for me in a terminal and for any agent I point at a repo:</p>
-<ul><li><strong>Plain Markdown in <code>.promptbook/</code></strong>: No database, no cloud account, no lock-in. Just files next to your code.</li><li><strong>CLI + TUI</strong>: Browse and manage prompts interactively in the terminal, or script everything with <code>--json</code> (usually aliased as <code>pb</code>).</li><li><strong>Agent-aware</strong>: Assign a prompt to a specific agent with <code>--agent</code>, or leave it unassigned so whichever agent you open next can pick it up.</li><li><strong>Priorities, due times, and history</strong>: Tag tasks with <code>--priority</code> or <code>--due</code>, mark them done with <code>--actor</code> and <code>--note</code>, reopen them, or check the audit trail with <code>promptbook log</code>.</li><li><strong>Built-in agent skill</strong>: Run <code>promptbook skill</code> to print or install the embedded skill so your agents know how to check open prompts, record follow-ups, and close tasks when they finish.</li></ul>
-<div class="code-block"><span class="code-lang">sh</span><pre><code class="language-sh">promptbook init
-promptbook add --title &quot;Refactor webhook retries&quot; --body &quot;Add exponential backoff&quot; --priority=high
-promptbook --agent=claude</code></pre></div>
-<p>That's really it — a small tool that stays out of the way and gives you and your agents a shared place to leave notes for each other.</p>
-<p>Check it out at <a href="https://gcg.me/promptbook" target="_blank" rel="noopener noreferrer">gcg.me/promptbook</a> or grab the code on <a href="https://github.com/gcg/promptbook" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
+      <p>I use both Claude Code and Antigravity actively, in some capacity, in almost all of my projects.</p>
+<p>I have a personal Google One plan which comes with a very generous coding budget, a Vertex AI pay-as-you-go setup for sensitive codebases I don't want anyone to train on, and a Claude Team subscription at work, since most of my coworkers like Claude as well.</p>
+<p>I am still actively involved in coding, reviewing and planning, so for each project (repo) I have a tmux window with a bunch of panes open running vim, claude, agy, lazygit, tests, docker, etc.</p>
+<p>Since I am using at least claude and agy in almost all of my repos, whatever stack or flow I have should be agent and harness agnostic. And even though my coding contributions are getting smaller by the minute, I am still acting as the third agent, contributing slowly, so whatever flow I use should involve me as well :)</p>
+<p>I use <a href="https://github.com/obra/superpowers/blob/main/skills/writing-plans/SKILL.md" target="_blank" rel="noopener noreferrer">superpowers</a> heavily, even for small bugfixes, so even during the idea phase we can have at least 2-3 passes on the plan.</p>
+<p>I like having local markdown files that hold all the context, so no matter which agent I run at what point, they can keep working. But I didn't like the fact that plans are their own thing. I use GitHub issues and I like them; I have worked like that for 20 years, agents can work with them no problem, so there's no need to change the flow.</p>
+<p>I also didn't like manually managing tasks, and digging through folders trying to figure out which plans are running or pending.</p>
+<p>That's why I built <a href="https://gcg.me/promptbook" target="_blank" rel="noopener noreferrer"><code>promptbook</code></a>, for myself and for my agents.</p>
+<p><a href="tui-dark.png"><img src="tui-dark.png" alt="Promptbook TUI — Dark Mode" loading="lazy"></a></p>
+<p>If you have a similar old-fashioned style of working with agents and still want to be involved, it might be a good choice for you as well.</p>
+<p>It is a small TUI for you, plus some skills and a CLI for your agents. It uses standard markdown files as its database, which you can either ignore from git or track in git.</p>
+<p><a href="tui-plans-dark.png"><img src="tui-plans-dark.png" alt="Promptbook TUI — Implementation Plans" loading="lazy"></a></p>
+<p>You can set up issue tracking so the agent creates and closes issues based on the plan status.</p>
+<p>You can isolate tasks and plans per agent, or create plans and tasks for any agent to pick up.</p>
+<p><a href="tui-editor-dark.png"><img src="tui-editor-dark.png" alt="Promptbook TUI — In-App Markdown Editor" loading="lazy"></a></p>
+<p>It also fits nicely in a narrow tmux split, and there's a light mode too.</p>
+<p><a href="tui-narrow-dark.png"><img src="tui-narrow-dark.png" alt="Promptbook TUI — Narrow tmux Split" loading="lazy"></a></p>
+<p><a href="tui-light.png"><img src="tui-light.png" alt="Promptbook TUI — Light Mode" loading="lazy"></a></p>
+<p>I am actively developing and using the project in my own workflows, so all additions are backwards compatible.</p>
+<p>Give it a try if you think it might improve your workflow as well: <a href="https://gcg.me/promptbook" target="_blank" rel="noopener noreferrer">gcg.me/promptbook</a> or the source on <a href="https://github.com/gcg/promptbook" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
     </div>
     <p class="article-end"><a href="../../#scripture-pavilion">← Back to all posts</a></p>
   </main>
